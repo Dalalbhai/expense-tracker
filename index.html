@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expense Tracker v4.0</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f4; padding: 20px; }
+        .container { max-width: 400px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); margin: 0 auto; }
+        h2 { text-align: center; margin-bottom: 20px; }
+        input, select { width: 94%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        button { width: 100%; padding: 10px; background-color: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; font-weight: bold; margin-top: 10px; }
+        button:hover { background-color: #218838; }
+        ul { list-style-type: none; padding: 0; margin-top: 20px; }
+        li { background: #eee; padding: 10px; margin: 8px 0; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; }
+        
+        .category-tag { background: #007bff; color: white; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 10px; font-weight: bold; }
+        .delete-btn { background-color: #dc3545; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        
+        /* बजट सेक्शन का डिज़ाइन */
+        .budget-section { background: #e9ecef; padding: 10px; border-radius: 4px; margin-bottom: 15px; }
+        
+        /* टोटल खर्चे के लिए अलग-अलग रंग के नियम */
+        .total { font-size: 18px; font-weight: bold; text-align: right; margin-top: 20px; border-top: 2px dashed #ccc; padding-top: 10px; }
+        .under-budget { color: #28a745; } /* बजट के अंदर = हरा रंग */
+        .over-budget { color: #dc3545; animation: shake 0.3s; } /* बजट से ऊपर = लाल रंग */
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Expense Tracker Pro 📊</h2>
+    
+    <!-- बजट सेट करने का नया इनपुट बॉक्स -->
+    <div class="budget-section">
+        <label style="font-weight: bold; font-size: 14px;">अपना महीना का बजट सेट करें:</label>
+        <input type="number" id="budgetInput" placeholder="बजट लिमिट (e.g., 5000)" value="5000">
+    </div>
+
+    <input type="text" id="expenseName" placeholder="खर्चे का नाम (e.g., पिज्जा)">
+    <input type="number" id="expenseAmount" placeholder="रुपए (e.g., 350)">
+    
+    <select id="expenseCategory">
+        <option value="🍔 खाना (Food)">🍔 खाना (Food)</option>
+        <option value="🏠 रेंट (Rent)">🏠 रेंट (Rent)</option>
+        <option value="🚗 यात्रा (Travel)">🚗 यात्रा (Travel)</option>
+        <option value="🎬 मनोरंजन (Entertainment)">🎬 मनोरंजन (Entertainment)</option>
+        <option value="🛍️ शॉपिंग (Shopping)">🛍️ शॉपिंग (Shopping)</option>
+        <option value="🎲 गैंबलिंग (Gambling)">🎲 गैंबलिंग (Gambling)</option>
+    </select>
+
+    <button id="addBtn">Add Expense</button>
+
+    <h3>खर्चों की लिस्ट:</h3>
+    <ul id="expenseList"></ul>
+
+    <!-- जावास्क्रिप्ट के ज़रिए यहाँ क्लास बदली जाएगी (under-budget या over-budget) -->
+    <div id="totalBox" class="total under-budget">कुल खर्चा: ₹<span id="totalDisplay">0</span></div>
+</div>
+
+<script>
+    const nameInput = document.getElementById('expenseName');
+    const amountInput = document.getElementById('expenseAmount');
+    const categoryInput = document.getElementById('expenseCategory');
+    const budgetInput = document.getElementById('budgetInput'); // नया
+    const addBtn = document.getElementById('addBtn');
+    const expenseList = document.getElementById('expenseList');
+    const totalDisplay = document.getElementById('totalDisplay');
+    const totalBox = document.getElementById('totalBox'); // नया
+
+    let expenses = JSON.parse(localStorage.getItem('myExpensesWithBudget')) || [];
+    
+    // बजट को भी मेमोरी में सेव रखेंगे, अगर पहले से नहीं है तो 5000 डिफॉल्ट रहेगा
+    let monthlyBudget = Number(localStorage.getItem('myBudget')) || 5000;
+    budgetInput.value = monthlyBudget;
+
+    // जब यूजर बजट बदलेगा, तो उसे सेव कर लेंगे
+    budgetInput.addEventListener('input', function() {
+        monthlyBudget = Number(budgetInput.value) || 0;
+        localStorage.setItem('myBudget', monthlyBudget);
+        renderExpenses(); // रंग और टोटल तुरंत अपडेट करने के लिए
+    });
+
+    function renderExpenses() {
+        expenseList.innerHTML = "";
+        let total = 0;
+
+        expenses.forEach((item, index) => {
+            const li = document.createElement('li');
+            li.innerHTML = `
+                <div>
+                    <span>${item.name} - ₹${item.amount}</span>
+                    <span class="category-tag">${item.category}</span>
+                </div>
+                <button class="delete-btn" onclick="deleteExpense(${index})">Delete</button>
+            `;
+            expenseList.appendChild(li);
+            total += item.amount;
+        });
+
+        totalDisplay.innerText = total;
+
+        // --- यहाँ आ रहा है 'जादू' (If/Else का लॉजिक) ---
+        if (total > monthlyBudget) {
+            // अगर खर्चा बजट से ज्यादा है, तो हरा रंग हटाओ और लाल रंग जोड़ो
+            totalBox.classList.remove('under-budget');
+            totalBox.classList.add('over-budget');
+        } else {
+            // अगर खर्चा बजट के अंदर है, तो लाल रंग हटाओ और हरा रंग जोड़ो
+            totalBox.classList.remove('over-budget');
+            totalBox.classList.add('under-budget');
+        }
+
+        localStorage.setItem('myExpensesWithBudget', JSON.stringify(expenses));
+    }
+
+    addBtn.addEventListener('click', function() {
+        const name = nameInput.value.trim();
+        const amount = Number(amountInput.value);
+        const category = categoryInput.value;
+
+        if (name === "" || amount <= 0) {
+            alert("कृपया सही नाम और अमाउंट भरें!");
+            return;
+        }
+
+        expenses.push({ name: name, amount: amount, category: category });
+        renderExpenses();
+
+        // अगर इस खर्चे को जोड़ने के बाद बजट पार हो गया, तो यूजर को अलर्ट दिखाएं
+        let currentTotal = expenses.reduce((sum, item) => sum + item.amount, 0);
+        if (currentTotal > monthlyBudget) {
+            alert("⚠️ चेतावनी: आप अपने बजट की लिमिट पार कर चुके हैं!");
+        }
+
+        nameInput.value = "";
+        amountInput.value = "";
+    });
+
+    window.deleteExpense = function(index) {
+        expenses.splice(index, 1);
+        renderExpenses();
+    }
+
+    renderExpenses();
+</script>
+
+</body>
+</html>
